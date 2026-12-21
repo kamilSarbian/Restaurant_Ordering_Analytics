@@ -16,6 +16,9 @@ from app.api.health import router as health_router
 from app.auth.admin_router import router as admin_users_router
 from app.auth.service import UserTokenService, create_user_token_service
 from app.auth.users_router import router as users_router
+from app.close_outbox.config import CloseIntegrationConfig
+from app.close_outbox.dispatcher import CloseOutboxDispatcher, CloseWebhookTransport
+from app.close_outbox.router import router as close_outbox_router
 from app.core.config import Settings
 from app.core.rate_limit import (
     DEMO_SESSION_CLIENT_IP_MODE_DIRECT,
@@ -131,6 +134,8 @@ def create_app(
     stripe_webhook_verifier: StripeWebhookVerifier | None = None,
     checkout_now_provider: Callable[[], datetime] | None = None,
     exchange_rate_provider: ExchangeRateReader | None = None,
+    close_webhook_transport: CloseWebhookTransport | None = None,
+    close_outbox_now_provider: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application.
 
@@ -147,12 +152,15 @@ def create_app(
         stripe_webhook_verifier: Optional app-scoped webhook verifier override.
         checkout_now_provider: Optional deterministic checkout clock override.
         exchange_rate_provider: Optional ECB reference-rate provider override.
+        close_webhook_transport: Optional Close webhook transport override.
+        close_outbox_now_provider: Optional Close dispatcher clock override.
 
     Returns:
         Configured FastAPI application.
     """
     resolved_settings = settings or Settings()
     is_production = resolved_settings.app_environment == "production"
+    close_integration = CloseIntegrationConfig.from_settings(resolved_settings)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -168,9 +176,26 @@ def create_app(
         if resolved_session_factory is not None:
             application.state.session_factory = resolved_session_factory
 
+        dispatcher: CloseOutboxDispatcher | None = None
+        if close_integration.enabled and resolved_session_factory is not None:
+            dispatcher_options: dict[str, Any] = {}
+            if close_outbox_now_provider is not None:
+                dispatcher_options["now_provider"] = close_outbox_now_provider
+            dispatcher = CloseOutboxDispatcher(
+                session_factory=resolved_session_factory,
+                config=close_integration,
+                transport=close_webhook_transport,
+                **dispatcher_options,
+            )
+            dispatcher.start()
+            application.state.close_outbox_dispatcher = dispatcher
+
         try:
             yield
         finally:
+            application.state.close_outbox_dispatcher = None
+            if dispatcher is not None:
+                dispatcher.stop()
             if hasattr(application.state, "session_factory"):
                 del application.state.session_factory
             if database_engine is not None:
@@ -308,6 +333,8 @@ def create_app(
     application.state.stripe_success_url = resolved_settings.stripe_success_url
     application.state.stripe_cancel_url = resolved_settings.stripe_cancel_url
     application.state.checkout_now_provider = checkout_now_provider or utc_now
+    application.state.close_integration = close_integration
+    application.state.close_outbox_dispatcher = None
     application.state.exchange_rate_provider = (
         exchange_rate_provider
         if exchange_rate_provider is not None
@@ -326,6 +353,7 @@ def create_app(
     application.include_router(reports_router)
     application.include_router(payments_router)
     application.include_router(webhook_router)
+    application.include_router(close_outbox_router)
 
     if not is_production:
         default_openapi = application.openapi

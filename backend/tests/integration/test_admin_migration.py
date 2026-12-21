@@ -28,7 +28,7 @@ EXPECTED_0005_TABLES = {
     "stripe_events",
 }
 EXPECTED_0006_TABLES = EXPECTED_0005_TABLES | {"admin_users"}
-EXPECTED_HEAD_TABLES = EXPECTED_0005_TABLES | {"users"}
+EXPECTED_HEAD_TABLES = EXPECTED_0005_TABLES | {"users", "close_outbox_events"}
 EXPECTED_COLUMNS = [
     "id",
     "email",

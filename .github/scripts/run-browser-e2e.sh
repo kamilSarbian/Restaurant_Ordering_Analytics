@@ -485,6 +485,9 @@ try {
     services.backend.environment.CUSTOMER_DEMO_SESSION_ISSUANCE_ENABLED === 'false',
   );
   assert(services.backend.environment.PAYMENT_PROVIDER === 'stripe_test');
+  assert(services.backend.environment.CLOSE_INTEGRATION_ENABLED === 'false');
+  assert(!Object.hasOwn(services.backend.environment, 'CLOSE_WEBHOOK_URL'));
+  assert(!Object.hasOwn(services.backend.environment, 'CLOSE_WEBHOOK_SECRET'));
   assert(services.migrate.environment.PORTFOLIO_DEMO_MODE === 'false');
   assert(services.migrate.environment.DEMO_SESSION_ISSUANCE_ENABLED === 'false');
   assert(
@@ -843,7 +846,7 @@ if ! database_state="$("${COMPOSE[@]}" exec -T postgres sh -ec \
 SELECT CASE WHEN
     current_database() = 'restaurant_ordering_analytics_e2e'
     AND current_user = 'e2e_app'
-    AND (SELECT count(*) FROM alembic_version WHERE version_num = '0009_add_portfolio_demo_origin_and_payment_provider') = 1
+    AND (SELECT count(*) FROM alembic_version WHERE version_num = '0010_create_close_outbox_events') = 1
     AND (SELECT count(*) FROM users) = 6
     AND (SELECT count(*) FROM users WHERE role = 'customer') = 3
     AND (SELECT count(*) FROM users WHERE role = 'admin') = 2

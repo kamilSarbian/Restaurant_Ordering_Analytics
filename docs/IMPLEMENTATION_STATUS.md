@@ -1,5 +1,25 @@
 # Implementation Status
 
+## Stage B2 — Close Transactional Outbox (2026-12-21)
+
+- **Status:** implemented on branch `feat/close-outbox`; pull request open, not
+  merged and not deployed.
+- **Scope:** migration `0010_create_close_outbox_events`; event recording in the
+  demo checkout and Stripe webhook success transactions; lifespan dispatcher
+  with signed delivery, bounded retries and SKIP LOCKED claims; strict
+  `CLOSE_*` settings; administrator summary
+  `GET /api/v1/admin/close-outbox/summary`. No frontend change (Stage B3).
+- **Pins:** repository, CI, migration workflow, Compose, Blueprint, seed and
+  runtime-reset schema pins move to revision 0010.
+- **Verification:** backend checks and isolated PostgreSQL tests cover the
+  contract body, same-transaction recording and rollback, conflict-safe repeat,
+  disabled and non-NOK skips, both routers, every Close response class with
+  real HMAC verification, identical retry bytes, parallel dispatchers,
+  timeout and seven-day expiry, runtime-reset preservation, startup rejection
+  and the manual `roa_runtime` grant.
+- **Open deployment gates:** Neon migration, manual runtime grant,
+  `CLOSE_WEBHOOK_SECRET` in Render, and an operator-approved deploy.
+
 ## Current Reconciliation — 2026-11-19
 
 - **Accepted public administrator baseline:** Stage 22-D public report
@@ -478,7 +498,7 @@
   browser-E2E Compose overlay are complete
 - **Database:** PostgreSQL, Alembic, menu, order, Payment, StripeEvent, and User
   models and deterministic local menu seed completed. Repository/Alembic head
-  is `0009_add_portfolio_demo_origin_and_payment_provider`. The latest recorded
+  is `0010_create_close_outbox_events`. The latest recorded
   development-database evidence is the historical 0008 state; B2-3 did not
   connect to or mutate that database and does not claim its current revision.
   The controlled Stage 16F ENV1 upgrade preserved the historical administrator

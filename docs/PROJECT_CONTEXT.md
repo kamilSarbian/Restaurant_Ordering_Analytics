@@ -262,7 +262,7 @@ to `users`, the constrained role, safe zero/one-row upgrade, atomic multi-row
 failure, and guarded downgrade. Its child `0008_add_order_ownership` adds the
 nullable Order owner foreign key and personal-history index without a backfill.
 The repository and Alembic head are
-`0009_add_portfolio_demo_origin_and_payment_provider`. The latest recorded
+`0010_create_close_outbox_events`. The latest recorded
 development-database evidence is the historical 0008 state from the approved
 Stage 16F local-QA preparation; B2-3 neither connected to that database nor
 reverified its current revision. That earlier preparation backed up the

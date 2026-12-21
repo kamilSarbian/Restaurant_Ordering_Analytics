@@ -146,6 +146,7 @@ def test_schema_has_exact_constraints_and_foreign_key_policies(
     assert set(inspector.get_table_names(schema="public")) == {
         "alembic_version",
         "categories",
+        "close_outbox_events",
         "menu_items",
         "order_items",
         "order_status_history",

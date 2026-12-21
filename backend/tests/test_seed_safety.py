@@ -510,6 +510,7 @@ def test_alembic_cycle_uses_exact_temporary_pins_and_restores_environment(
     expected_tables = {
         "alembic_version",
         "categories",
+        "close_outbox_events",
         "menu_items",
         "order_items",
         "order_status_history",
@@ -1629,11 +1630,11 @@ def test_portfolio_schema_lookup_failure_is_fully_redacted(
     "revisions",
     [
         (),
-        ("0008_add_order_ownership",),
+        ("0009_add_portfolio_demo_origin_and_payment_provider",),
         ("unexpected",),
         (
-            "0008_add_order_ownership",
             "0009_add_portfolio_demo_origin_and_payment_provider",
+            "0010_create_close_outbox_events",
         ),
     ],
     ids=["missing", "old", "unexpected", "ambiguous"],
@@ -1643,7 +1644,7 @@ def test_portfolio_wrong_schema_is_first_query_and_performs_zero_dml(
     portfolio_plan: PortfolioSeedPlan,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Fail before menu or portfolio DML unless the sole head is exact 0009."""
+    """Fail before menu or portfolio DML unless the sole head is exact 0010."""
     calls: list[str] = []
 
     class Session:

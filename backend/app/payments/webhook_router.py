@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.close_outbox.runtime import wake_close_outbox_dispatcher
 from app.database.dependencies import get_db_session
 from app.payments.stripe_webhook import StripeWebhookVerificationError
 from app.payments.webhook import process_verified_stripe_event
@@ -44,10 +45,15 @@ async def receive_stripe_webhook(
         ) from error
 
     try:
-        process_verified_stripe_event(session, verified_event)
+        process_verified_stripe_event(
+            session,
+            verified_event,
+            close_integration=request.app.state.close_integration,
+        )
     except SQLAlchemyError as error:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Webhook processing failed",
         ) from error
+    wake_close_outbox_dispatcher(request.app.state)
     return {"received": True}

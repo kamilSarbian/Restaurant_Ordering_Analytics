@@ -2,6 +2,7 @@
 
 from app.auth.models import User
 from app.categories.models import Category
+from app.close_outbox.models import CloseOutboxEvent
 from app.database.base import Base
 from app.menu.models import MenuItem
 from app.orders.models import Order, OrderItem, OrderStatusHistory
@@ -13,6 +14,7 @@ metadata = Base.metadata
 __all__ = [
     "User",
     "Category",
+    "CloseOutboxEvent",
     "MenuItem",
     "Order",
     "OrderItem",

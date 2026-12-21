@@ -715,6 +715,7 @@ def test_foundation_tables_and_routes_exist_without_quote_persistence(
     assert table_names == {
         "alembic_version",
         "categories",
+        "close_outbox_events",
         "menu_items",
         "order_items",
         "order_status_history",

@@ -21,6 +21,7 @@ from app.auth.demo_customer import DEMO_CUSTOMER_ID, provision_demo_customer
 from app.auth.models import User
 from app.auth.roles import UserRole
 from app.categories.models import Category
+from app.close_outbox.models import CloseOutboxEvent
 from app.demo import PortfolioSeedPlan, generate_portfolio_dataset
 from app.menu.models import MenuItem
 from app.orders.creation import (
@@ -35,7 +36,10 @@ from app.orders.runtime_reset import (
 )
 from app.orders.schemas import OrderCreateRequest
 from app.orders.statuses import OrderStatus
-from app.payments.demo_checkout import build_demo_provider_idempotency_key
+from app.payments.demo_checkout import (
+    build_demo_provider_idempotency_key,
+    checkout_demo_order,
+)
 from app.payments.models import Payment, StripeEvent
 from app.payments.statuses import PaymentStatus
 from app.portfolio_deployment import PortfolioDeploymentStateError, _run_with_engine
@@ -44,6 +48,10 @@ from app.seed.portfolio import (
     PortfolioSeedConflictError,
     seed_portfolio_data,
     verify_portfolio_data,
+)
+from tests.integration.close_outbox_support import (
+    SUCCEEDED_DEMO_PAYMENT_ID,
+    enabled_integration,
 )
 
 pytestmark = pytest.mark.integration
@@ -729,3 +737,62 @@ def test_reset_and_runtime_creation_share_one_linearization_lock(
         assert len(runtime_ids) == 1
     else:
         assert runtime_ids == set()
+
+
+def test_reset_keeps_close_outbox_events_byte_identical(
+    test_database_engine: Engine,
+    reset_plan: PortfolioSeedPlan,
+) -> None:
+    """Delete runtime orders and payments while preserving every outbox event."""
+    factory = _factory(test_database_engine)
+    with factory() as session:
+        item_id = session.scalars(select(MenuItem.id).order_by(MenuItem.id)).first()
+    assert item_id is not None
+    with factory() as session:
+        created = create_order(
+            session,
+            _request(item_id),
+            data_origin=OrderDataOrigin.PORTFOLIO_RUNTIME,
+        )
+    with factory() as session:
+        outcome = checkout_demo_order(
+            session,
+            public_order_number=created.public_order_number,
+            access_token=created.order_access_token,
+            request_idempotency_key=uuid4(),
+            payment_provider="demo",
+            payment_id_provider=lambda: SUCCEEDED_DEMO_PAYMENT_ID,
+            close_integration=enabled_integration(),
+        )
+    assert outcome.response.payment_status is PaymentStatus.SUCCEEDED
+    try:
+        with factory() as session:
+            before = tuple(
+                session.execute(
+                    select(*CloseOutboxEvent.__table__.columns).order_by(
+                        CloseOutboxEvent.id
+                    )
+                ).all()
+            )
+        assert len(before) == 1
+        assert before[0].payment_id == SUCCEEDED_DEMO_PAYMENT_ID
+
+        result = _run_reset(test_database_engine, reset_plan)
+
+        assert result.runtime_reset is not None
+        assert result.runtime_reset.orders_deleted == 1
+        assert result.runtime_reset.payments_deleted == 1
+        with factory() as session:
+            after = tuple(
+                session.execute(
+                    select(*CloseOutboxEvent.__table__.columns).order_by(
+                        CloseOutboxEvent.id
+                    )
+                ).all()
+            )
+            assert session.get(Payment, SUCCEEDED_DEMO_PAYMENT_ID) is None
+        assert after == before
+        verify_portfolio_data(factory, reset_plan)
+    finally:
+        with test_database_engine.begin() as connection:
+            connection.execute(delete(CloseOutboxEvent))

@@ -1204,7 +1204,7 @@ development database or host PostgreSQL at 5432.
 Migration `0008_add_order_ownership` is the schema-only child of 0007 and adds
 the nullable foreign key plus the composite owner-history index. At Stage 16F
 acceptance, repository, Alembic, and development database were at 0008. The
-current repository/Alembic head is 0009. The latest development-database
+current repository/Alembic head is 0010. The latest development-database
 evidence remains that historical 0008 acceptance state; B2-3 did not connect to
 that database or reverify its current revision. The historical development
 upgrade ran additively through `0006 -> 0007 -> 0008` after an external backup; it
@@ -1635,7 +1635,7 @@ uses pinned actions and minimal read permissions, and repeats the
 remote-main comparison inside the migration step immediately before the
 runner. Only that step receives the migration secret. The runner validates
 the `roa_migrator` login and `roa_owner` owner roles and verifies exact
-Alembic head 0009. The named `production-neon` Environment is a repository
+Alembic head 0010. The named `production-neon` Environment is a repository
 reference, not proof that live GitHub protection rules or the secret have been
 configured. Repository state alone does not establish the current provider
 resources, migration, seed, or deployment state; those facts require
@@ -1646,7 +1646,7 @@ The deployment dataset seed is a third, separately authorized boundary rather
 than part of runtime startup or migration:
 
 ```text
-Explicit operator seed command -> dedicated Neon pooled runtime-role URL -> exact migrated schema 0009
+Explicit operator seed command -> dedicated Neon pooled runtime-role URL -> exact migrated schema 0010
 ```
 
 `python -m app.seed.deployment` requires an exact confirmation phrase, aware
@@ -1660,7 +1660,7 @@ read-write transaction state, and an effective search path containing only
 check and atomic portfolio persistence.
 
 The existing portfolio persistence core remains the only writer. It verifies
-exact revision 0009 before DML, inserts the canonical menu and portfolio rows in
+exact revision 0010 before DML, inserts the canonical menu and portfolio rows in
 one transaction, treats an exact rerun as zero-DML, and rejects partial, drifted,
 or colliding state without repair. The command emits only stable messages and
 aggregate counts. It does not migrate, reset, prune, or run automatically.
@@ -1693,7 +1693,7 @@ The B2 pipeline has one explicit flow:
 operator-supplied aware Europe/Oslo midnight
     -> pure deterministic generator
     -> validated immutable PortfolioSeedPlan
-    -> exact Alembic revision 0009
+    -> exact Alembic revision 0010
     -> one atomic local transaction
     -> persisted analytics and CSV acceptance
 ```
@@ -1709,7 +1709,7 @@ has SHA-256
 
 The default `python -m app.seed` path remains the existing menu-only upsert.
 The portfolio path requires the exact `--portfolio-reference-end` flag, the
-exact local development database allowlist, and schema revision 0009. On an
+exact local development database allowlist, and schema revision 0010. On an
 empty portfolio state it writes the menu and complete plan in one transaction.
 On an exact state it performs no DML. Partial or drifted state and cross-dataset
 identity collisions fail closed; no reset, repair, prune, runtime cap, or cloud
@@ -1800,12 +1800,12 @@ are recorded separately from public acceptance.
 The later committed manual reset is an operator-only extension of this
 capacity boundary, not an automatic lifecycle. The existing hidden-input
 portfolio operator verifies the exact clean release, pooled `roa_runtime`
-target, `roa_portfolio`, role contract, public-only search path, revision 0009,
+target, `roa_portfolio`, role contract, public-only search path, revision 0010,
 canonical plan, and immutable seed. Inside the same outer transaction, reset
 acquires `PORTFOLIO_RUNTIME_ORDER_CAPACITY_LOCK_KEY`, locks runtime Orders before
 their Payments, and validates ownerless aggregates, contiguous item/history
 state, at most three terminal canonical demo Payments, no related StripeEvent,
-and the exact known reset-relevant incoming foreign-key graph for revision 0009. Only then may it delete Payments, status history, items, and Orders
+and the exact known reset-relevant incoming foreign-key graph for revision 0010, which is unchanged from 0009 because the Close outbox has no foreign keys. Only then may it delete Payments, status history, items, and Orders
 child-first. Exact row counts, zero
 remaining runtime rows, and a second canonical-seed verification are required
 before commit. A no-op rerun emits no DELETE. Seed and live rows are never reset,
@@ -1922,7 +1922,7 @@ the action.
 A separate operator boundary accepts the pooled database URL only through a
 hidden prompt. Every action binds the exact local release SHA, independently
 copied Neon pooler hostname, `roa_portfolio` database, `roa_runtime` login,
-`roa_migrator`/`roa_owner` role contract, `public` search path, revision 0009,
+`roa_migrator`/`roa_owner` role contract, `public` search path, revision 0010,
 and reserved demo-administrator identity. Verification and provisioning also
 bind the canonical portfolio-plan hash and counts; deactivation intentionally
 does not depend on dataset consistency so that the account-scoped rollback
@@ -1959,6 +1959,62 @@ without a token or cookie. That false/false state is historical rollback
 evidence. The later administrator activation and 14/14 Stage 22-D acceptance
 supersede it for the public baseline, without changing the 30-minute validity
 boundary of a token already issued before any later deactivation.
+
+### 5.34. Nordic Hearth Close Transactional Outbox
+
+Stage B2 sends every newly succeeded NOK payment to Nordic Hearth Close, a
+separate .NET service, through a transactional outbox. Close owns its contract:
+`POST /webhooks/registers/NH-WEB-1/payments` with `X-NH-Timestamp` and
+`X-NH-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + "." + raw body)>`.
+
+```text
+Payment becomes SUCCEEDED (demo checkout or Stripe webhook transaction)
+    -> record_payment_succeeded() in the same transaction, inside a savepoint
+       INSERT ... ON CONFLICT (payment_id) DO NOTHING
+    -> commit -> router wakes the dispatcher
+Dispatcher thread (FastAPI lifespan, only when CLOSE_INTEGRATION_ENABLED=true)
+    -> short transaction: claim one due pending row FOR UPDATE SKIP LOCKED,
+       attempts + 1, lease next_attempt_at = now + 130 s, commit
+    -> outside any DB lock: sign a new timestamp, POST the stored body bytes
+    -> short transaction: record delivered / retry / failed for that claim only
+```
+
+- **Table:** `close_outbox_events` (revision 0010) stores `id` = `event_id`,
+  unique `payment_id`, `event_type`, the exact JSON `body` written once,
+  `status` (`pending`, `delivered`, `failed`), `attempts`, `next_attempt_at`,
+  `last_attempt_at`, `last_http_status`, a short `last_error_code`, `created_at`
+  and `delivered_at`. It has no foreign keys: the body is a full copy of the
+  order and payment facts, and the runtime reset keeps its exact foreign-key
+  graph. The reset never touches outbox rows.
+- **Recording:** the body maps `category_name_snapshot`, `name_snapshot`, the
+  OrderItem `position`, integer øre amounts, and `occurred_at` =
+  `succeeded_at`. An outbox failure is contained in its savepoint and never
+  rolls back the payment. A disabled integration or a non-NOK payment records
+  nothing and emits one informational log line with a reason code. Existing
+  payments are never backfilled.
+- **Delivery:** 201, 200 `duplicate_ignored` and 409
+  `payment_already_recorded` mark the event delivered. 409
+  `register_capacity_reached`, 429, 5xx, timeout and network errors retry after
+  30 s, doubling to at most one hour, for at most seven days from `created_at`.
+  401, 404, 422, 400, other 4xx, redirects and 409 `event_payload_mismatch` fail
+  without retry. The request timeout is 70 s because Close sleeps on its free
+  plan. Every attempt is freshly signed and sends identical body bytes. The
+  standard library `urllib` client is used without new dependencies.
+- **Shutdown:** the lifespan sets the stop event and joins the thread with a
+  five-second timeout. An in-flight request is not interrupted; its lease
+  expires and Close deduplicates the identical retry.
+- **Configuration:** `CLOSE_INTEGRATION_ENABLED` (strict boolean, default
+  false), `CLOSE_WEBHOOK_URL` (HTTPS in production) and `CLOSE_WEBHOOK_SECRET`
+  (`SecretStr`, at least 32 characters, never logged or rendered). Invalid
+  enabled configuration stops application startup.
+- **Administrator read:** `GET /api/v1/admin/close-outbox/summary` returns
+  pending, delivered and failed counts, the last delivery time and up to ten
+  recent error codes with attempts and time. It never returns bodies or order
+  identifiers and uses the existing administrator read boundary.
+- **Runtime privileges:** the repository does not grant database privileges.
+  `roa_runtime` needs `SELECT, INSERT, UPDATE` on `close_outbox_events`
+  and no `DELETE`. The opt-in migration-runner suite proves that this
+  manual owner grant works and denies `DELETE` and `TRUNCATE`.
 
 ## 6. Architecture Diagram
 

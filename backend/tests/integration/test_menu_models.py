@@ -45,6 +45,8 @@ EXPECTED_MENU_ITEM_CHECKS = {
 EXPECTED_INDEXES = {
     "ix_categories_active_display_order",
     "ix_categories_name_normalized_unique",
+    "ix_close_outbox_events_last_attempt_at",
+    "ix_close_outbox_events_pending_next_attempt_at",
     "ix_menu_items_active_category_display_order",
     "ix_menu_items_category_name_normalized_unique",
     "ix_orders_customer_user_created_at_id",
@@ -260,6 +262,7 @@ def test_schema_matches_approved_contract(test_database_engine: Engine) -> None:
     assert set(inspector.get_table_names(schema="public")) == {
         "alembic_version",
         "categories",
+        "close_outbox_events",
         "menu_items",
         "order_items",
         "order_status_history",

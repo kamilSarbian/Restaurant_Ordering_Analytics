@@ -13,6 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.close_outbox.config import CloseIntegrationConfig
+from app.close_outbox.events import record_payment_succeeded
 from app.orders.access import OrderNotFoundError, can_access_order
 from app.orders.models import Order
 from app.orders.origins import OrderDataOrigin
@@ -72,6 +74,7 @@ def checkout_demo_order(
     payment_provider: str,
     now_provider: Callable[[], datetime] = checkout.utc_now,
     payment_id_provider: Callable[[], UUID] | None = None,
+    close_integration: CloseIntegrationConfig | None = None,
 ) -> checkout.CheckoutOutcome:
     """Create or replay one atomic synchronous portfolio demo payment.
 
@@ -83,6 +86,7 @@ def checkout_demo_order(
         payment_provider: Trusted current provider from application settings.
         now_provider: Injectable timezone-aware server clock.
         payment_id_provider: Internal backend UUID generator and test seam.
+        close_integration: Trusted Close outbox configuration; ``None`` disables it.
 
     Returns:
         Public terminal checkout response and HTTP creation semantics.
@@ -108,6 +112,7 @@ def checkout_demo_order(
             request_idempotency_key=request_idempotency_key,
             now_provider=now_provider,
             payment_id_provider=payment_id_provider,
+            close_integration=close_integration,
         )
     except DBAPIError:
         persistence_failed = True
@@ -128,6 +133,7 @@ def _checkout_demo_order(
     request_idempotency_key: UUID,
     now_provider: Callable[[], datetime],
     payment_id_provider: Callable[[], UUID] | None,
+    close_integration: CloseIntegrationConfig | None,
 ) -> checkout.CheckoutOutcome:
     outcome: checkout.CheckoutOutcome | None = None
     with session.begin():
@@ -181,6 +187,7 @@ def _checkout_demo_order(
                 request_idempotency_key=request_idempotency_key,
                 now_provider=now_provider,
                 payment_id_provider=payment_id_provider or uuid4,
+                close_integration=close_integration,
             )
 
     if outcome is None:
@@ -240,6 +247,7 @@ def _create_terminal_attempt(
     request_idempotency_key: UUID,
     now_provider: Callable[[], datetime],
     payment_id_provider: Callable[[], UUID],
+    close_integration: CloseIntegrationConfig | None,
 ) -> checkout.CheckoutOutcome:
     payment_id = payment_id_provider()
     if not isinstance(payment_id, UUID):
@@ -266,6 +274,13 @@ def _create_terminal_attempt(
     if payment_status is PaymentStatus.SUCCEEDED:
         payment.succeeded_at = _as_utc(now_provider())
     session.flush()
+    if payment_status is PaymentStatus.SUCCEEDED:
+        record_payment_succeeded(
+            session,
+            order=order,
+            payment=payment,
+            close_integration=close_integration,
+        )
 
     return checkout.CheckoutOutcome(
         response=_terminal_response(order.public_order_number, payment_status),

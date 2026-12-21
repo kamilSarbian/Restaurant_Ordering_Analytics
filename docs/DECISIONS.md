@@ -2255,6 +2255,33 @@ OrderItem -> Order`. Exact rowcounts, zero remaining runtime children, and a
   the full deployed SHA. Customer provisioning, customer-session activation,
   and public customer-demo acceptance remain separate open gates.
 
+## D-096 — Transactional Outbox for Nordic Hearth Close
+
+- **Status:** implemented on branch `feat/close-outbox` (Stage B2); not merged
+  or deployed.
+- **Decision:** succeeded NOK payments are written to `close_outbox_events` in
+  the same transaction that marks the payment succeeded, in both the demo
+  checkout and the Stripe webhook paths, and a lifespan dispatcher thread
+  delivers them to Close. The outbox has no foreign keys and is excluded from
+  the runtime reset, so `EXPECTED_RUNTIME_RESET_FOREIGN_KEYS` is unchanged.
+- **Atomicity:** `INSERT ... ON CONFLICT (payment_id) DO NOTHING` inside a
+  savepoint. A repeated call is a no-op and an outbox error never rolls back
+  the payment.
+- **Lock discipline:** claims use `FOR UPDATE SKIP LOCKED` in short
+  transactions with a lease; the HTTP request runs without holding any
+  database lock, preserving the `Order -> Payment` rule.
+- **Schema pin:** the single head becomes `0010_create_close_outbox_events`.
+  The portfolio seed, deployment seed, operator actions and runtime reset now
+  require exact revision 0010.
+- **Privileges:** grants stay manual. Deployment must run
+  `GRANT SELECT, INSERT, UPDATE ON TABLE public.close_outbox_events TO
+roa_runtime` as `roa_owner`; `DELETE` is deliberately not granted.
+- **Dependency:** none added; delivery uses the standard library like the ECB
+  rate adapter.
+- **Fail closed:** the Blueprint enables the integration with the fixed Close
+  URL and an unsynced secret, so the service does not start until
+  `CLOSE_WEBHOOK_SECRET` is configured.
+
 ## History of Decisions That Required Resolution
 
 ### O-002: Boundary Between Order Creation and Stripe Checkout Session
