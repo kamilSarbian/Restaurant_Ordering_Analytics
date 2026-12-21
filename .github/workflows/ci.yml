@@ -175,7 +175,7 @@ jobs:
           heads = tuple(
               ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
           )
-          if heads != ("0009_add_portfolio_demo_origin_and_payment_provider",):
+          if heads != ("0010_create_close_outbox_events",):
               raise SystemExit("Alembic head validation failed")
           PY
 

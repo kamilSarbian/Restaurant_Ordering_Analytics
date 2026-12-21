@@ -163,8 +163,8 @@ def _insert_legacy_event(
     )
 
 
-def test_0009_is_the_single_approved_head() -> None:
-    """Pin the new revision to 0008 and keep it as the only head."""
+def test_0009_follows_0008_below_the_single_head() -> None:
+    """Pin 0009 to 0008 and keep the Close outbox revision as its only child head."""
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(_alembic_config())
@@ -172,8 +172,11 @@ def test_0009_is_the_single_approved_head() -> None:
     assert revision is not None
     assert revision.revision == REVISION_0009
     assert revision.down_revision == REVISION_0008
-    assert script.get_heads() == [REVISION_0009]
-    assert HEAD_REVISION == REVISION_0009
+    head = script.get_revision(HEAD_REVISION)
+    assert head is not None
+    assert head.down_revision == REVISION_0009
+    assert script.get_heads() == [HEAD_REVISION]
+    assert HEAD_REVISION == "0010_create_close_outbox_events"
 
 
 def test_empty_upgrade_matches_models_and_has_no_alembic_drift(
@@ -246,6 +249,7 @@ def test_empty_upgrade_matches_models_and_has_no_alembic_drift(
         assert "status" in succeeded_index
         assert "'succeeded'" in succeeded_index
 
+        _upgrade(test_database_url, "head")
         with _temporary_database_url(test_database_url):
             command.check(_alembic_config())
     finally:
@@ -474,6 +478,7 @@ def test_downgrade_rejects_demo_provider_before_destructive_changes(
     """Fail before reinterpreting a non-Stripe provider row as Stripe."""
     _clear_head_data(test_database_engine)
     try:
+        _downgrade(test_database_url, REVISION_0009)
         with test_database_engine.begin() as connection:
             order_id = uuid.uuid4()
             payment_id = uuid.uuid4()

@@ -30,7 +30,7 @@ services:
     environment:
       APP_ENVIRONMENT: development
       MIGRATION_DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB is required}"
-      EXPECTED_ALEMBIC_HEAD: "${EXPECTED_ALEMBIC_HEAD:-0009_add_portfolio_demo_origin_and_payment_provider}"
+      EXPECTED_ALEMBIC_HEAD: "${EXPECTED_ALEMBIC_HEAD:-0010_create_close_outbox_events}"
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,6 +61,7 @@ services:
       STRIPE_CANCEL_URL: ${STRIPE_CANCEL_URL:?STRIPE_CANCEL_URL is required}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}
       AUTH_ACCESS_TOKEN_EXPIRE_MINUTES: ${AUTH_ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      CLOSE_INTEGRATION_ENABLED: "false"
     depends_on:
       postgres:
         condition: service_healthy

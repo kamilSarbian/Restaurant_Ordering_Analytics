@@ -23,6 +23,7 @@ STRIPE_TEST_KEY_PREFIXES = ("sk_test_", "rk_test_")
 NEON_HOST_SUFFIX = ".neon.tech"
 NEON_ALLOWED_QUERY_KEYS = frozenset({"channel_binding", "sslmode"})
 PRODUCTION_RUNTIME_DATABASE_ROLE = "roa_runtime"
+CLOSE_WEBHOOK_SECRET_MIN_LENGTH = 32
 AppEnvironment = Literal["development", "test", "e2e", "production"]
 PaymentProvider = Literal["demo", "stripe_test"]
 NeonConnectionPurpose = Literal["migration", "runtime"]
@@ -82,6 +83,9 @@ class Settings(BaseSettings):
         ),
     )
     log_level: str = "INFO"
+    close_integration_enabled: bool = False
+    close_webhook_url: str | None = None
+    close_webhook_secret: SecretStr | None = Field(default=None, repr=False)
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -100,6 +104,18 @@ class Settings(BaseSettings):
         if value == "false":
             return False
         raise ValueError("Portfolio demo mode must be exactly true or false")
+
+    @field_validator("close_integration_enabled", mode="before")
+    @classmethod
+    def validate_close_integration_enabled(cls, value: object) -> bool:
+        """Accept only explicit boolean values for the Close integration switch."""
+        if isinstance(value, bool):
+            return value
+        if value == "true":
+            return True
+        if value == "false":
+            return False
+        raise ValueError("Close integration switch must be exactly true or false")
 
     @field_validator(
         "demo_session_issuance_enabled",
@@ -224,6 +240,12 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "PUBLIC_APP_CUSTOM_ORIGIN must differ from PUBLIC_APP_ORIGIN"
                 )
+        if self.close_integration_enabled:
+            _validate_close_integration(
+                webhook_url=self.close_webhook_url,
+                webhook_secret=self.close_webhook_secret,
+                require_https=self.app_environment == "production",
+            )
 
         if self.app_environment != "production":
             return self
@@ -436,6 +458,55 @@ def _validate_exact_host(host: str) -> str:
     if any(HOST_LABEL_PATTERN.fullmatch(label) is None for label in labels):
         raise ValueError("Trusted host is malformed")
     return normalized
+
+
+def _validate_close_integration(
+    *,
+    webhook_url: str | None,
+    webhook_secret: SecretStr | None,
+    require_https: bool,
+) -> None:
+    """Fail closed when an enabled Close integration is incomplete or unsafe."""
+    if webhook_url is None or not webhook_url.strip():
+        raise ValueError("Close integration requires CLOSE_WEBHOOK_URL")
+    error_message = "CLOSE_WEBHOOK_URL must be one absolute credential-free URL"
+    if webhook_url != webhook_url.strip() or any(
+        character.isspace() or ord(character) < 32 or ord(character) == 127
+        for character in webhook_url
+    ):
+        raise ValueError(error_message)
+    try:
+        parsed = urlsplit(webhook_url)
+        hostname = parsed.hostname
+        username = parsed.username
+        password = parsed.password
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError(error_message) from exc
+    allowed_schemes = {"https"} if require_https else {"http", "https"}
+    if (
+        parsed.scheme not in allowed_schemes
+        or not hostname
+        or username is not None
+        or password is not None
+        or parsed.query
+        or parsed.fragment
+        or not parsed.path.startswith("/")
+    ):
+        if require_https and parsed.scheme == "http":
+            raise ValueError("Production CLOSE_WEBHOOK_URL must use HTTPS")
+        raise ValueError(error_message)
+
+    if webhook_secret is None:
+        raise ValueError("Close integration requires CLOSE_WEBHOOK_SECRET")
+    raw_secret = webhook_secret.get_secret_value()
+    if not raw_secret.strip() or raw_secret != raw_secret.strip():
+        raise ValueError("CLOSE_WEBHOOK_SECRET must not be blank or padded")
+    if len(raw_secret) < CLOSE_WEBHOOK_SECRET_MIN_LENGTH:
+        raise ValueError(
+            "CLOSE_WEBHOOK_SECRET must contain at least "
+            f"{CLOSE_WEBHOOK_SECRET_MIN_LENGTH} characters"
+        )
 
 
 def _parse_https_authority(url: str) -> tuple[str, int]:

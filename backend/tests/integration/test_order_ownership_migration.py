@@ -29,6 +29,7 @@ OWNERSHIP_INDEX = "ix_orders_customer_user_created_at_id"
 EXPECTED_HEAD_TABLES = {
     "alembic_version",
     "categories",
+    "close_outbox_events",
     "menu_items",
     "order_items",
     "order_status_history",
@@ -347,7 +348,9 @@ def test_downgrade_removes_only_ownership_schema_and_second_upgrade_succeeds(
         assert OWNERSHIP_INDEX not in {
             index["name"] for index in inspector.get_indexes("orders")
         }
-        assert _public_tables(test_database_url) == before_tables
+        assert _public_tables(test_database_url) == before_tables - {
+            "close_outbox_events"
+        }
         assert _order_snapshot(test_database_engine, order_id) == before
 
         _upgrade(test_database_url, "head")

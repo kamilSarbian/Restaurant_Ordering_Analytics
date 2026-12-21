@@ -28,7 +28,7 @@ from app.seed.runner import (
     seed_menu_data_in_session,
 )
 
-EXPECTED_SCHEMA_REVISION = "0009_add_portfolio_demo_origin_and_payment_provider"
+EXPECTED_SCHEMA_REVISION = "0010_create_close_outbox_events"
 EXPECTED_TABLE_COUNT = 12
 EXPECTED_ORDER_COUNT = 500
 EXPECTED_ORDER_ITEM_COUNT = 1_211
@@ -109,7 +109,7 @@ def seed_portfolio_data(
 
     Raises:
         PortfolioSeedPlanError: If the plan violates the approved contract.
-        PortfolioSeedSchemaError: If the database is not at exact revision 0009.
+        PortfolioSeedSchemaError: If the database is not at exact revision 0010.
         PortfolioSeedConflictError: If existing data is partial or differs.
         PortfolioSeedDatabaseError: If another database operation fails.
     """
@@ -176,7 +176,7 @@ def verify_portfolio_data(
 
     Raises:
         PortfolioSeedPlanError: If the plan violates the approved contract.
-        PortfolioSeedSchemaError: If the database is not at exact revision 0009.
+        PortfolioSeedSchemaError: If the database is not at exact revision 0010.
         PortfolioSeedConflictError: If menu or portfolio rows differ.
         PortfolioSeedDatabaseError: If another database operation fails.
     """
@@ -228,7 +228,7 @@ def verify_portfolio_schema(session_factory: sessionmaker[Session]) -> str:
         The exact approved Alembic revision.
 
     Raises:
-        PortfolioSeedSchemaError: If the database is not at exact revision 0009.
+        PortfolioSeedSchemaError: If the database is not at exact revision 0010.
         PortfolioSeedDatabaseError: If the database operation fails.
     """
     sanitized_error: PortfolioSeedDatabaseError | None = None

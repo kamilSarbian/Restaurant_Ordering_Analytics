@@ -175,7 +175,7 @@ jobs:
           MIGRATION_SHA: ${{ inputs.migration_sha }}
           APP_ENVIRONMENT: production
           MIGRATION_DATABASE_URL: ${{ secrets.NEON_MIGRATION_DATABASE_URL }}
-          EXPECTED_ALEMBIC_HEAD: 0009_add_portfolio_demo_origin_and_payment_provider
+          EXPECTED_ALEMBIC_HEAD: 0010_create_close_outbox_events
           MIGRATION_EXPECTED_LOGIN_ROLE: roa_migrator
           MIGRATION_OWNER_ROLE: roa_owner
         run: |

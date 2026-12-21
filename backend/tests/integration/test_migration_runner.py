@@ -28,7 +28,7 @@ OPT_IN_VARIABLE = "ROA_RUN_MIGRATION_RUNNER_INTEGRATION"
 DOCKER_IMAGE = "postgres:17-alpine"
 RESOURCE_LABEL = "com.restaurant-ordering-analytics.stage20d2a"
 RESOURCE_PREFIX = "roa-d2a"
-EXPECTED_HEAD = "0009_add_portfolio_demo_origin_and_payment_provider"
+EXPECTED_HEAD = "0010_create_close_outbox_events"
 ROLE_OWNER = "roa_owner"
 ROLE_MIGRATOR = "roa_migrator"
 ROLE_RUNTIME = "roa_runtime"
@@ -67,6 +67,7 @@ CommandLine(prog="alembic").main(argv=sys.argv[1:])
 """.strip()
 APP_TABLES = {
     "categories",
+    "close_outbox_events",
     "menu_items",
     "order_items",
     "order_status_history",
@@ -912,3 +913,93 @@ def test_failed_migration_releases_session_lock_and_connection(
         )
     assert reacquired == (True,)
     assert active_migrators == (0,)
+
+
+CLOSE_OUTBOX_RUNTIME_GRANT_SQL = (
+    "GRANT SELECT, INSERT, UPDATE ON TABLE public.close_outbox_events TO roa_runtime"
+)
+
+
+def _role_connection(
+    harness: DisposablePostgres,
+    *,
+    role: str,
+    password: str,
+    database: str,
+) -> psycopg.Connection[tuple[object, ...]]:
+    return psycopg.connect(
+        host=harness.host,
+        port=harness.port,
+        dbname=database,
+        user=role,
+        password=password,
+        autocommit=True,
+    )
+
+
+def test_documented_close_outbox_grant_gives_runtime_dml_without_delete(
+    fresh_database: tuple[DisposablePostgres, str],
+) -> None:
+    """Prove the manual owner grant: runtime reads, inserts and updates only."""
+    harness, database_name = fresh_database
+    _assert_runner_success(
+        _run_runner(_runner_environment(harness, database_name)), harness
+    )
+    event_id = uuid.uuid4()
+    payment_id = uuid.uuid4()
+
+    with _role_connection(
+        harness,
+        role=ROLE_RUNTIME,
+        password=harness.runtime_password,
+        database=database_name,
+    ) as runtime:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            runtime.execute("SELECT count(*) FROM public.close_outbox_events")
+
+    with _role_connection(
+        harness,
+        role=ROLE_MIGRATOR,
+        password=harness.migrator_password,
+        database=database_name,
+    ) as migrator:
+        migrator.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(ROLE_OWNER)))
+        migrator.execute(CLOSE_OUTBOX_RUNTIME_GRANT_SQL)
+
+    with _role_connection(
+        harness,
+        role=ROLE_RUNTIME,
+        password=harness.runtime_password,
+        database=database_name,
+    ) as runtime:
+        runtime.execute(
+            "INSERT INTO public.close_outbox_events (id, payment_id, event_type, body) "
+            "VALUES (%s, %s, 'payment.succeeded', '{}')",
+            (event_id, payment_id),
+        )
+        runtime.execute(
+            "INSERT INTO public.close_outbox_events (id, payment_id, event_type, body) "
+            "VALUES (%s, %s, 'payment.succeeded', '{}') "
+            "ON CONFLICT (payment_id) DO NOTHING",
+            (uuid.uuid4(), payment_id),
+        )
+        runtime.execute(
+            "SELECT id FROM public.close_outbox_events "
+            "WHERE status = 'pending' ORDER BY next_attempt_at "
+            "LIMIT 1 FOR UPDATE SKIP LOCKED"
+        )
+        runtime.execute(
+            "UPDATE public.close_outbox_events SET attempts = attempts + 1 "
+            "WHERE id = %s",
+            (event_id,),
+        )
+        count = runtime.execute(
+            "SELECT count(*) FROM public.close_outbox_events"
+        ).fetchone()
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            runtime.execute(
+                "DELETE FROM public.close_outbox_events WHERE id = %s", (event_id,)
+            )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            runtime.execute("TRUNCATE public.close_outbox_events")
+    assert count == (1,)

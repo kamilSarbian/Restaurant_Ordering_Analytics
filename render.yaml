@@ -39,10 +39,16 @@ projects:
               - key: AUTH_ACCESS_TOKEN_EXPIRE_MINUTES
                 value: "30"
               - key: EXPECTED_ALEMBIC_HEAD
-                value: 0009_add_portfolio_demo_origin_and_payment_provider
+                value: 0010_create_close_outbox_events
               - key: LOG_LEVEL
                 value: INFO
               - key: DATABASE_URL
+                sync: false
+              - key: CLOSE_INTEGRATION_ENABLED
+                value: "true"
+              - key: CLOSE_WEBHOOK_URL
+                value: https://close.kamilsarbian.dev/webhooks/registers/NH-WEB-1/payments
+              - key: CLOSE_WEBHOOK_SECRET
                 sync: false
               - key: AUTH_JWT_SECRET
                 generateValue: true

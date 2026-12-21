@@ -773,9 +773,7 @@ def test_deactivate_checks_schema_but_not_drifted_dataset(
     monkeypatch.setattr(operator, "_require_role_contract", lambda supplied: None)
     monkeypatch.setattr(operator, "sessionmaker", lambda **kwargs: factory)
     verify_data = Mock(side_effect=AssertionError("dataset must not be verified"))
-    verify_schema = Mock(
-        return_value="0009_add_portfolio_demo_origin_and_payment_provider"
-    )
+    verify_schema = Mock(return_value="0010_create_close_outbox_events")
     deactivate = Mock(return_value=inactive)
     monkeypatch.setattr(operator, "verify_portfolio_data", verify_data)
     monkeypatch.setattr(operator, "verify_portfolio_schema", verify_schema)
@@ -846,9 +844,7 @@ def test_deactivate_customer_checks_schema_without_dataset_verification(
         status="deactivated",
     )
     verify_data = Mock(side_effect=AssertionError("dataset must not be verified"))
-    verify_schema = Mock(
-        return_value="0009_add_portfolio_demo_origin_and_payment_provider"
-    )
+    verify_schema = Mock(return_value="0010_create_close_outbox_events")
     deactivate = Mock(return_value=inactive)
     monkeypatch.setattr(operator, "_require_target_identity", lambda *args, **kw: None)
     monkeypatch.setattr(operator, "_pin_public_search_path", lambda supplied: None)

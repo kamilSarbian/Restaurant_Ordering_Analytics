@@ -27,6 +27,7 @@ EXPECTED_STAGE_EIGHT_TABLES = {
 }
 EXPECTED_0004_TABLES = EXPECTED_STAGE_EIGHT_TABLES | {"payments"}
 EXPECTED_REPOSITORY_HEAD_TABLES = EXPECTED_0004_TABLES | {
+    "close_outbox_events",
     "stripe_events",
     "users",
 }

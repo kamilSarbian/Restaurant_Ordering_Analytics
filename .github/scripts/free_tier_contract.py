@@ -20,7 +20,10 @@ EXPECTED_REPOSITORY_URL = (
 EXPECTED_RENDER_PROJECT = "My project"
 EXPECTED_RENDER_ENVIRONMENT = "Production"
 EXPECTED_PUBLIC_APP_CUSTOM_ORIGIN = "https://nordic.kamilsarbian.dev"
-EXPECTED_ALEMBIC_HEAD = "0009_add_portfolio_demo_origin_and_payment_provider"
+EXPECTED_ALEMBIC_HEAD = "0010_create_close_outbox_events"
+EXPECTED_CLOSE_WEBHOOK_URL = (
+    "https://close.kamilsarbian.dev/webhooks/registers/NH-WEB-1/payments"
+)
 EXPECTED_CONFIRMATION = "MIGRATE_NEON_PRODUCTION"
 EXPECTED_FRONTEND_CSP = (
     "default-src 'self'; base-uri 'none'; connect-src 'self' "
@@ -296,9 +299,12 @@ def _validate_backend_service(
         "PUBLIC_APP_CUSTOM_ORIGIN": EXPECTED_PUBLIC_APP_CUSTOM_ORIGIN,
         "EXPECTED_ALEMBIC_HEAD": EXPECTED_ALEMBIC_HEAD,
         "LOG_LEVEL": "INFO",
+        "CLOSE_INTEGRATION_ENABLED": "true",
+        "CLOSE_WEBHOOK_URL": EXPECTED_CLOSE_WEBHOOK_URL,
     }
     expected_keys = set(literal_values) | {
         "DATABASE_URL",
+        "CLOSE_WEBHOOK_SECRET",
         "AUTH_JWT_SECRET",
         "PUBLIC_APP_ORIGIN",
         "PUBLIC_API_ORIGIN",
@@ -309,6 +315,11 @@ def _validate_backend_service(
         if entries[key] != {"key": key, "value": value}:
             raise FreeTierContractError
     if entries["DATABASE_URL"] != {"key": "DATABASE_URL", "sync": False}:
+        raise FreeTierContractError
+    if entries["CLOSE_WEBHOOK_SECRET"] != {
+        "key": "CLOSE_WEBHOOK_SECRET",
+        "sync": False,
+    }:
         raise FreeTierContractError
     if entries["AUTH_JWT_SECRET"] != {
         "key": "AUTH_JWT_SECRET",

@@ -9,6 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.close_outbox.config import CloseIntegrationConfig
+from app.close_outbox.events import record_payment_succeeded
 from app.orders.models import Order
 from app.payments.models import Payment, StripeEvent
 from app.payments.providers import PaymentProvider
@@ -34,12 +36,15 @@ class WebhookProcessingOutcome(StrEnum):
 def process_verified_stripe_event(
     session: Session,
     event: VerifiedStripeCheckoutEvent | IgnoredStripeEvent,
+    *,
+    close_integration: CloseIntegrationConfig | None = None,
 ) -> WebhookProcessingOutcome:
     """Process one trusted provider event in a short database transaction.
 
     Args:
         session: Request-scoped SQLAlchemy session with no active transaction.
         event: Minimal provider facts returned by the signature adapter.
+        close_integration: Trusted Close outbox configuration; ``None`` disables it.
 
     Returns:
         The internal processing outcome. Transport layers must acknowledge every
@@ -103,6 +108,12 @@ def process_verified_stripe_event(
             payment.status = next_status.value
             if next_status is PaymentStatus.SUCCEEDED:
                 payment.succeeded_at = event.stripe_created_at
+                record_payment_succeeded(
+                    session,
+                    order=order,
+                    payment=payment,
+                    close_integration=close_integration,
+                )
         return outcome
 
 

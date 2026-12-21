@@ -295,7 +295,7 @@ The committed staged-activation boundary adds a second backend gate,
 `VITE_PORTFOLIO_MODE=true`; an initial release therefore cannot publish either
 issuance or its visible entry point implicitly. A separate
 hidden-input operator command verifies the exact release, pooled `roa_runtime`
-target, database and role contract, schema 0009, canonical portfolio plan, and
+target, database and role contract, schema 0010, canonical portfolio plan, and
 reserved account before provisioning. Its `verify-state` action is read-only;
 an exact provision rerun is a no-op, and plan, dataset, or identity drift is a
 hard stop for provisioning. Separately confirmed deactivation is the
@@ -324,7 +324,7 @@ their stage-specific sections below.
 Local development uses PostgreSQL 17, synchronous SQLAlchemy 2, Psycopg 3,
 Alembic, and explicit demonstration menu and portfolio seed commands. The
 repository's single Alembic head is
-`0009_add_portfolio_demo_origin_and_payment_provider`. The most recent
+`0010_create_close_outbox_events`. The most recent
 historical development-database evidence recorded revision 0008; B2-3 neither
 connected to that database nor reverified its current revision. A local
 credential-hygiene issue was remediated by rotation without documenting or
@@ -905,7 +905,7 @@ nullable `orders.customer_user_id`, its `users.id` foreign key with
 historical rows.
 
 The repository and Alembic head are now at
-`0009_add_portfolio_demo_origin_and_payment_provider`. The most recent recorded
+`0010_create_close_outbox_events`. The most recent recorded
 development-database evidence is the historical 0008 state below; its current
 revision was not read during B2-3, and no development migration or seed was
 run. During Stage 16F manual-QA
@@ -1530,7 +1530,7 @@ fixed seed UUIDs, preserves `created_at`, and leaves `updated_at` unchanged
 when no value differs. A rerun therefore overwrites manual changes to seed-owned
 menu records and recreates a seed-owned menu record that was deleted.
 
-With the portfolio flag, persistence requires exact schema revision 0009 and
+With the portfolio flag, persistence requires exact schema revision 0010 and
 uses one transaction for the canonical menu plus 12 RestaurantTables, 500
 Orders, 1,211 OrderItems, 2,326 status-history rows, and 484 provider-neutral
 demo Payments. An empty portfolio state is inserted atomically; an exact
@@ -1600,7 +1600,7 @@ Before DML, the command independently generates the canonical plan and checks
 its SHA-256, binds the CLI release pin to `RELEASE_SHA`, validates the actual
 database and login identities, requires a read-write transaction, pins the
 effective search path to only `public`, obtains one transaction-scoped advisory
-lock, and relies on the existing exact schema-0009 check. Migration remains a
+lock, and relies on the existing exact schema-0010 check. Migration remains a
 separate, earlier operator action. The command never upgrades or repairs the
 schema.
 
@@ -2105,6 +2105,30 @@ It does not add a public `payment_summary` or a cancellation endpoint.
 Automated tests are fully offline and use injected verifiers or clearly
 synthetic local signatures. A Stripe CLI smoke test remains optional and
 manual; it is not required for automated validation or a commit.
+
+## Nordic Hearth Close outbox
+
+Succeeded NOK payments are sent to Nordic Hearth Close
+(<https://close.kamilsarbian.dev>) through a transactional outbox. The event is
+written in the same transaction that marks the payment succeeded, in both the
+portfolio demo checkout and the Stripe webhook. A background dispatcher in the
+API process signs each attempt with HMAC-SHA256 and always sends the same body
+bytes. It retries transient failures for up to seven days. Details are in
+`docs/ARCHITECTURE.md` section 5.34.
+
+| Variable                    | Purpose                                                                   |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `CLOSE_INTEGRATION_ENABLED` | Strict `true`/`false`; default `false` locally, in Compose and in E2E     |
+| `CLOSE_WEBHOOK_URL`         | Close register endpoint; HTTPS required in production                     |
+| `CLOSE_WEBHOOK_SECRET`      | Shared register secret, at least 32 characters; never committed or logged |
+
+Administrators can read delivery counts and recent error codes at
+`GET /api/v1/admin/close-outbox/summary`. The response never contains event
+bodies. The runtime database role needs a manual grant after migration 0010:
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON TABLE public.close_outbox_events TO roa_runtime;
+```
 
 ## Customer frontend
 

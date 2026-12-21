@@ -28,7 +28,7 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 PINNED_HOST = "127.0.0.1"
 REQUIRED_DRIVER = "postgresql+psycopg"
 REQUIRED_PORT = 5433
-HEAD_REVISION = "0009_add_portfolio_demo_origin_and_payment_provider"
+HEAD_REVISION = "0010_create_close_outbox_events"
 BASELINE_REVISION = "0001_database_baseline"
 
 
@@ -307,6 +307,7 @@ def _verify_migration_cycle(database_url: URL) -> None:
     if _public_tables(database_url) != {
         "alembic_version",
         "categories",
+        "close_outbox_events",
         "menu_items",
         "order_items",
         "order_status_history",

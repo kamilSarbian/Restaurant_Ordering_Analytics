@@ -18,6 +18,7 @@ from tests.integration.conftest import (
 EXPECTED_HEAD_TABLES = {
     "alembic_version",
     "categories",
+    "close_outbox_events",
     "menu_items",
     "order_items",
     "order_status_history",

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import UserBearerCredentials, get_optional_current_user
+from app.close_outbox.runtime import wake_close_outbox_dispatcher
 from app.core.rate_limit import get_client_bucket_key
 from app.database.dependencies import get_db_session
 from app.orders.access import (
@@ -118,7 +119,9 @@ def create_checkout_session_endpoint(
                 request_idempotency_key=parsed_idempotency_key,
                 payment_provider=payment_provider,
                 now_provider=request.app.state.checkout_now_provider,
+                close_integration=request.app.state.close_integration,
             )
+            wake_close_outbox_dispatcher(request.app.state)
         else:
             raise checkout.PaymentServiceUnavailableError
     except CustomerOrderAccessDeniedError as error:

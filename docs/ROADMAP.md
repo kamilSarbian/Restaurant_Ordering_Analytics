@@ -1044,6 +1044,6 @@ prune policy is selected. Stage 23 remains in progress for its remaining
 presentation and CV-facing closeout.
 
 The repository and Alembic head are
-`0009_add_portfolio_demo_origin_and_payment_provider`. The latest recorded
+`0010_create_close_outbox_events`. The latest recorded
 development-database evidence is the historical 0008 state; B2-3 neither read
 nor mutated the development database, so its current revision is not claimed.
